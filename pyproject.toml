@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yt-diff-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP stdio server for managing yt-diff via its HTTP API"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -18,6 +18,9 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
 ]
 dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
 
 [project.scripts]
 yt-diff-mcp = "yt_diff_mcp.server:main"
