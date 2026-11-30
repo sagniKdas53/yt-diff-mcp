@@ -191,6 +191,14 @@ def test_rate_limit_with_short_retry_after_is_waited_out(spawn, api):
     assert len(api.calls("/queuestatus")) == 2
 
 
+def test_a_rate_limited_login_is_waited_out(spawn, api):
+    api.on("/login", lambda b, h: (429, {"status": "error", "message": "Too many requests"}, {"Retry-After": "0"}), api._login)
+    api.authed("/queuestatus", 200, {"queue": [], "listings": []})
+    result, body = spawn().call("queue_status")
+    assert "isError" not in result and body["status_code"] == 200
+    assert len(api.calls("/login")) == 2
+
+
 def test_long_retry_after_is_handed_back(spawn, api):
     api.on("/queuestatus", lambda b, h: (429, {"status": "error", "message": "slow down"}, {"Retry-After": "120"}))
     result, body = spawn().call("queue_status")

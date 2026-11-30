@@ -252,7 +252,16 @@ def login() -> str:
             "YT_DIFF_USERNAME and YT_DIFF_PASSWORD are not set in this server's environment. "
             "Set them in the MCP client config; this server never asks for them interactively."
         )
-    status, body, _ = http_post("/login", {"username": USERNAME, "password": PASSWORD}, timeout=20)
+    creds = {"username": USERNAME, "password": PASSWORD}
+    status, body, headers = http_post("/login", creds, timeout=20)
+    if status == 429:
+        # Logins share a tight limit; an agent restarted in a loop meets it
+        # first. Wait out a short window once instead of failing the tool.
+        wait = _retry_after(headers)
+        if wait is not None and wait <= RETRY_WAIT:
+            log(f"/login rate limited; retrying in {wait:g}s")
+            time.sleep(wait)
+            status, body, headers = http_post("/login", creds, timeout=20)
     if status != 200 or not isinstance(body, dict) or "token" not in body:
         message = body.get("message") if isinstance(body, dict) else str(body)[:300]
         raise RuntimeError(f"login as {USERNAME!r} failed with HTTP {status}: {message}")
