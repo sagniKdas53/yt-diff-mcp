@@ -31,7 +31,7 @@ class StubApi:
         self.on("/login", self._login)
 
     def _login(self, body: dict[str, Any], headers: dict[str, str]):
-        if body.get("userName") == "agent" and body.get("password") == "pw":
+        if body.get("username") == "agent" and body.get("password") == "pw":
             self.tokens_issued += 1
             token = f"tok-{self.tokens_issued}"
             self.valid_tokens.add(token)

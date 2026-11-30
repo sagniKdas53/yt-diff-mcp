@@ -209,13 +209,18 @@ def parse_body(raw: str) -> Any:
 _token: str | None = None
 
 
-def _write_cache(token: str) -> None:
+def _write_cache(token: str, username: str) -> None:
     # A read-only home or a sandbox without one must not break a headless run:
     # the in-memory token is enough, the file only saves a login per restart.
     try:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         CACHE.write_text(
-            json.dumps({"token": token, "created_at": datetime.now(timezone.utc).isoformat(), "base": BASE}),
+            json.dumps({
+                "token": token,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "base": BASE,
+                "username": username,
+            }),
             encoding="utf-8",
         )
         os.chmod(CACHE, 0o600)
@@ -228,7 +233,14 @@ def _read_cache() -> str | None:
         cached = json.loads(CACHE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if isinstance(cached, dict) and cached.get("base") == BASE and cached.get("token"):
+    # Keyed on the account too: a token cached for another user (or by an
+    # older build, which stored no user) must not be picked up silently.
+    if (
+        isinstance(cached, dict)
+        and cached.get("base") == BASE
+        and cached.get("username") == USERNAME
+        and cached.get("token")
+    ):
         return str(cached["token"])
     return None
 
@@ -240,12 +252,12 @@ def login() -> str:
             "YT_DIFF_USERNAME and YT_DIFF_PASSWORD are not set in this server's environment. "
             "Set them in the MCP client config; this server never asks for them interactively."
         )
-    status, body, _ = http_post("/login", {"userName": USERNAME, "password": PASSWORD}, timeout=20)
+    status, body, _ = http_post("/login", {"username": USERNAME, "password": PASSWORD}, timeout=20)
     if status != 200 or not isinstance(body, dict) or "token" not in body:
         message = body.get("message") if isinstance(body, dict) else str(body)[:300]
         raise RuntimeError(f"login as {USERNAME!r} failed with HTTP {status}: {message}")
     _token = str(body["token"])
-    _write_cache(_token)
+    _write_cache(_token, USERNAME)
     return _token
 
 
@@ -368,7 +380,7 @@ def tool_health_check(args: dict[str, Any]) -> dict[str, Any]:
         report["login_ok"] = False
         report["login_error"] = "YT_DIFF_USERNAME and YT_DIFF_PASSWORD are not set"
     else:
-        status, body, _ = http_post("/login", {"userName": USERNAME, "password": PASSWORD}, timeout=20)
+        status, body, _ = http_post("/login", {"username": USERNAME, "password": PASSWORD}, timeout=20)
         report["login_ok"] = status == 200 and isinstance(body, dict) and bool(body.get("token"))
         if not report["login_ok"]:
             message = body.get("message") if isinstance(body, dict) else str(body)[:300]
@@ -688,7 +700,7 @@ def tool_sign_up(args: dict[str, Any]) -> dict[str, Any]:
     password = str(args.get("password") or "")
     if not password:
         raise ValueError("password is required")
-    status, body, _ = http_post("/register", {"userName": username, "password": password})
+    status, body, _ = http_post("/register", {"username": username, "password": password})
     return api({"status_code": status, "body": body})
 
 
@@ -698,10 +710,10 @@ def tool_login(args: dict[str, Any]) -> dict[str, Any]:
     password = str(args.get("password") or "")
     if not password:
         raise ValueError("password is required")
-    status, body, _ = http_post("/login", {"userName": username, "password": password})
+    status, body, _ = http_post("/login", {"username": username, "password": password})
     if status == 200 and isinstance(body, dict) and "token" in body:
         _token = str(body["token"])
-        _write_cache(_token)
+        _write_cache(_token, username)
         # Never echo the token back into the agent's transcript.
         body = {k: v for k, v in body.items() if k != "token"}
     return api({"status_code": status, "body": body})

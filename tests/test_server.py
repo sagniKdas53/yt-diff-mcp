@@ -115,7 +115,7 @@ def test_logs_in_from_env_once_and_reuses_the_token(spawn, api):
 
 
 def test_expired_token_logs_in_again_without_asking(spawn, api, tmp_path):
-    (tmp_path / "token.json").write_text(json.dumps({"token": "stale", "base": api.base}))
+    (tmp_path / "token.json").write_text(json.dumps({"token": "stale", "base": api.base, "username": "agent"}))
     api.authed("/library/summary", 200, {"inbox": 1})
     client = spawn()
     result, body = client.call("library_summary")
@@ -326,3 +326,11 @@ def test_health_check_does_not_switch_the_active_account(spawn, api):
     client.call("health_check")  # probes and gets tok-2, but must not adopt it
     client.call("library_summary")
     assert api.calls("/library/summary")[-1]["headers"]["authorization"] == "Bearer tok-1"
+
+
+def test_a_token_cached_for_another_account_is_not_reused(spawn, api, tmp_path):
+    (tmp_path / "token.json").write_text(json.dumps({"token": "someone-else", "base": api.base, "username": "other"}))
+    api.valid_tokens.add("someone-else")
+    api.authed("/library/summary", 200, {})
+    spawn().call("library_summary")
+    assert api.calls("/library/summary")[0]["headers"]["authorization"] == "Bearer tok-1"
