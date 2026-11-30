@@ -616,9 +616,12 @@ def tool_wait_for_jobs(args: dict[str, Any]) -> dict[str, Any]:
         active = [j for j in remaining if j.get("state") != "paused"]
         if not active:
             return content({"done": True, "polls": polls, "paused": remaining})
-        if time.monotonic() + interval > deadline:
+        # Sleep no longer than the budget left, then poll once more, so a job
+        # finishing just before the deadline is still seen.
+        left = deadline - time.monotonic()
+        if left <= 0:
             return content({"done": False, "polls": polls, "remaining": remaining})
-        time.sleep(interval)
+        time.sleep(min(interval, left))
 
 
 def tool_reindex_all(args: dict[str, Any]) -> dict[str, Any]:

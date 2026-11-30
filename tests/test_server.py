@@ -326,6 +326,13 @@ def test_wait_for_jobs_times_out(spawn, api):
     assert body["done"] is False and body["remaining"] == [running]
 
 
+def test_wait_for_jobs_polls_within_a_timeout_shorter_than_the_interval(spawn, api):
+    running = {"id": "j1", "url": "https://x.example/v/1", "state": "running"}
+    api.on("/queuestatus", (200, _queue(running)), (200, _queue()))
+    _, body = spawn().call("wait_for_jobs", {"timeout_seconds": 1, "poll_seconds": 30})
+    assert body == {"done": True, "polls": 2, "paused": []}
+
+
 def test_health_check_does_not_switch_the_active_account(spawn, api):
     api.authed("/library/summary", 200, {})
     api.on("/isregallowed", (200, {"allowed": False}))
