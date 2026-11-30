@@ -362,12 +362,17 @@ def tool_health_check(args: dict[str, Any]) -> dict[str, Any]:
         report["reachable"] = False
         report["error"] = str(exc)
         return content(report, is_error=True)
-    try:
-        login()
-        report["login_ok"] = True
-    except Exception as exc:  # noqa: BLE001 - reported, not raised
+    # Probe the configured credentials without adopting the token: a client
+    # that switched accounts with `login` keeps acting as that account.
+    if not USERNAME or not PASSWORD:
         report["login_ok"] = False
-        report["login_error"] = str(exc)
+        report["login_error"] = "YT_DIFF_USERNAME and YT_DIFF_PASSWORD are not set"
+    else:
+        status, body, _ = http_post("/login", {"userName": USERNAME, "password": PASSWORD}, timeout=20)
+        report["login_ok"] = status == 200 and isinstance(body, dict) and bool(body.get("token"))
+        if not report["login_ok"]:
+            message = body.get("message") if isinstance(body, dict) else str(body)[:300]
+            report["login_error"] = f"HTTP {status}: {message}"
     return content(report, is_error=not report["login_ok"])
 
 

@@ -316,3 +316,13 @@ def test_wait_for_jobs_times_out(spawn, api):
     api.on("/queuestatus", (200, _queue(running)))
     _, body = spawn().call("wait_for_jobs", {"timeout_seconds": 1, "poll_seconds": 1})
     assert body["done"] is False and body["remaining"] == [running]
+
+
+def test_health_check_does_not_switch_the_active_account(spawn, api):
+    api.authed("/library/summary", 200, {})
+    api.on("/isregallowed", (200, {"allowed": False}))
+    client = spawn()
+    client.call("login", {"username": "agent", "password": "pw"})  # tok-1
+    client.call("health_check")  # probes and gets tok-2, but must not adopt it
+    client.call("library_summary")
+    assert api.calls("/library/summary")[-1]["headers"]["authorization"] == "Bearer tok-1"
