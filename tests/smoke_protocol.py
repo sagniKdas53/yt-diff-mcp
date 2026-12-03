@@ -16,29 +16,23 @@ SERVER = ROOT / "src" / "yt_diff_mcp" / "server.py"
 
 
 def send(proc: subprocess.Popen[bytes], obj: dict) -> None:
-    data = json.dumps(obj, separators=(",", ":")).encode()
-    proc.stdin.write(b"Content-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data)  # type: ignore[union-attr]
+    # MCP stdio: one JSON message per line.
+    proc.stdin.write(json.dumps(obj, separators=(",", ":")).encode() + b"\n")  # type: ignore[union-attr]
     proc.stdin.flush()  # type: ignore[union-attr]
 
 
 def recv(proc: subprocess.Popen[bytes]) -> dict:
-    headers: dict[str, str] = {}
-    while True:
-        line = proc.stdout.readline()  # type: ignore[union-attr]
-        if not line:
-            stderr = proc.stderr.read().decode("utf-8", "replace")  # type: ignore[union-attr]
-            raise RuntimeError(f"server exited before response: {stderr}")
-        if line in (b"\r\n", b"\n"):
-            break
-        key, value = line.decode().strip().split(":", 1)
-        headers[key.lower()] = value.strip()
-    return json.loads(proc.stdout.read(int(headers["content-length"])).decode())  # type: ignore[union-attr]
+    line = proc.stdout.readline()  # type: ignore[union-attr]
+    if not line:
+        stderr = proc.stderr.read().decode("utf-8", "replace")  # type: ignore[union-attr]
+        raise RuntimeError(f"server exited before response: {stderr}")
+    return json.loads(line)
 
 
 def main() -> int:
     proc = subprocess.Popen([sys.executable, str(SERVER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        send(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
+        send(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
         init = recv(proc)
         assert init["result"]["serverInfo"]["name"] == "yt-diff-mcp"
         send(proc, {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
@@ -63,6 +57,15 @@ def main() -> int:
             # delete
             "delete_playlist",
             "delete_videos",
+            # queue
+            "queue_status",
+            "job_action",
+            "cancel",
+            "wait_for_jobs",
+            # library
+            "library_summary",
+            "library_facets",
+            "locate_video",
             # advanced
             "reindex_all",
             "raw_post",
